@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EchoMap — Ultimate Edition</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #050811; margin: 0; padding: 0; overflow: hidden; }
+        #map { width: 100vw; height: 100vh; z-index: 10; background-color: #050811; }
+        .glass { background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.08); }
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: rgba(10, 15, 30, 0.95) !important; backdrop-filter: blur(16px); color: #fff; border: 1px solid rgba(255,255,255,0.1); border-radius: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.6); }
+        .leaflet-popup-content { margin: 16px; width: 280px !important; }
+        .leaflet-container a.leaflet-popup-close-button { color: #64748b; padding: 12px; z-index: 50; }
+        
+        :root { --marker-opacity: 1; --marker-size: 32px; --marker-img-size: 45px; --marker-pointer: auto; }
+        .emoji-marker { display: flex; justify-content: center; align-items: center; font-size: var(--marker-size); white-space: nowrap; cursor: pointer; opacity: var(--marker-opacity); pointer-events: var(--marker-pointer); filter: drop-shadow(0px 0px 10px rgba(59, 130, 246, 0.5)); transition: font-size 0.4s, opacity 0.4s, transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .emoji-marker img { width: var(--marker-img-size); height: var(--marker-img-size); object-fit: contain; filter: drop-shadow(0px 0px 10px rgba(255,255,255,0.3)); transition: width 0.4s, height 0.4s; }
+        .emoji-marker:hover { transform: scale(1.35) translateY(-5px); z-index: 1000 !important; filter: drop-shadow(0px 0px 20px rgba(255, 255, 255, 0.9)); }
+        .cursor-crosshair { cursor: crosshair !important; }
+        
+        audio { height: 35px; width: 100%; border-radius: 8px; margin-bottom: 8px; }
+        audio::-webkit-media-controls-panel { background-color: #1e293b; color: white; }
+        
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: #3b82f6; cursor: pointer; margin-top: -6px; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: #334155; border-radius: 2px; }
+
+        /* Kustom Scrollbar Form */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- NAVBAR UTAMA -->
+    <nav class="absolute top-4 left-4 right-4 z-[50] glass rounded-2xl p-4 flex justify-between items-center shadow-2xl">
+        <div class="flex items-center gap-2">
+            <div class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse"></div>
+            <div>
+                <h1 class="text-lg font-black tracking-wider bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent">ECHOMAP</h1>
+                <p id="role-badge" class="text-[9px] font-bold text-slate-500 tracking-widest uppercase">Decentralized Edition</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-2 sm:gap-3">
+            <button id="btn-about" onclick="openAboutUs()" class="hidden items-center gap-2 text-xs font-bold text-slate-300 hover:text-white px-4 py-2.5 border border-slate-700 rounded-xl transition-all bg-slate-900/50">💡 About Us</button>
+            <button id="btn-dashboard" onclick="openDashboard()" class="hidden items-center gap-2 text-xs font-bold text-amber-400 hover:text-amber-300 px-4 py-2.5 border border-amber-700/50 bg-amber-900/20 rounded-xl transition-all">⚙️ Dashboard Dev</button>
+            
+            <div id="auth-section" class="flex gap-2">
+                <button onclick="loginDosen()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-4 py-2.5 rounded-xl border border-slate-600 shadow-md transition-all">Akses Dosen</button>
+                <button onclick="loginUser()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg transition-all">Login User</button>
+            </div>
+
+            <div id="user-profile" class="hidden flex items-center gap-3 pl-2 sm:border-l border-slate-700">
+                <div class="flex items-center gap-2">
+                    <img id="user-img" src="" class="w-8 h-8 rounded-full border border-slate-700 object-cover">
+                    <span id="user-name" class="text-xs font-bold text-white hidden sm:block"></span>
+                </div>
+                <button onclick="logout()" class="text-[10px] font-bold text-slate-400 hover:text-red-400 border border-slate-800 bg-transparent px-3 py-2 rounded-xl transition-all">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <div id="map"></div>
+
+    <!-- POJOK KIRI BAWAH: WIDGET JAM & TOMBOL KONTAK -->
+    <div class="absolute bottom-24 left-6 z-[50] glass px-4 py-2.5 rounded-2xl border border-slate-800 shadow-2xl pointer-events-none flex items-center gap-3">
+        <div class="text-xl animate-bounce" style="animation-duration: 3s;">🌍</div>
+        <div class="flex flex-col">
+            <span id="live-clock" class="text-sm font-black text-slate-200">00:00:00</span>
+            <span id="live-date" class="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Memuat Waktu...</span>
+        </div>
+    </div>
+    
+    <button id="btn-contact" onclick="openContactModal()" class="absolute bottom-8 left-6 z-[50] glass px-5 py-3 rounded-2xl border border-slate-800 shadow-2xl flex items-center gap-2 text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all pointer-events-auto">
+        <span class="text-lg">💬</span> Hubungi Kami
+    </button>
+
+    <!-- ACTION BUTTON TENGAH -->
+    <div id="action-container" class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 z-[50] flex flex-col items-center pointer-events-none">
+        <button id="btn-add-echo" onclick="activateDropMode()" class="pointer-events-auto bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-sm tracking-wide px-8 py-4 rounded-full shadow-2xl shadow-blue-950 transition-all hover:-translate-y-1 flex items-center gap-2">✨ Drop an Echo</button>
+    </div>
+
+    <!-- MODAL KONTAK -->
+    <div id="modal-contact" class="fixed inset-0 bg-slate-950/80 z-[100] hidden backdrop-blur-sm flex-col items-center justify-center p-4 overflow-y-auto" onclick="closeModals()">
+        <div class="glass border border-slate-800 p-8 rounded-3xl max-w-4xl w-full shadow-2xl my-8 cursor-default flex flex-col md:flex-row gap-8 relative" onclick="event.stopPropagation()">
+            <button onclick="closeModals()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-2xl font-bold">×</button>
+            <div class="md:w-1/2 flex flex-col justify-center">
+                <span class="bg-slate-800 text-slate-300 text-[10px] font-bold px-3 py-1 rounded-full w-max mb-4 uppercase tracking-widest">Layanan Informasi</span>
+                <h2 class="text-3xl md:text-4xl font-black text-white mb-4 leading-tight">Berikan Saran<br>& Masukan</h2>
+                <p class="text-sm text-slate-400 mb-8 leading-relaxed">Ada ide fitur baru, laporan *bug*, atau sekadar ingin menyapa Developer? Jangan ragu untuk mengirim pesan. Setiap masukan membantu kami mengembangkan platform ini.</p>
+                <div class="space-y-4">
+                    <div class="flex items-center gap-4 bg-slate-900/50 p-4 rounded-2xl border border-slate-800">
+                        <div class="text-2xl">✉️</div>
+                        <div>
+                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Email Developer</p>
+                            <p class="text-sm font-bold text-slate-200 cursor-pointer hover:text-blue-400 transition-colors" onclick="window.location.href='mailto:arielkhanstudy@gmail.com'">DeveloperEchomaps@gmail.com</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="md:w-1/2 bg-slate-900/80 p-6 md:p-8 rounded-2xl border border-slate-800">
+                <div class="space-y-4">
+                    <div class="flex flex-col gap-1"><label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Nama Lengkap</label><input type="text" id="contact-name" placeholder="Tulis nama Anda..." class="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 p-3 rounded-xl text-xs text-slate-200 outline-none"></div>
+                    <div class="flex flex-col gap-1"><label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Alamat Email</label><input type="email" id="contact-email" placeholder="nama@domain.com" class="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 p-3 rounded-xl text-xs text-slate-200 outline-none"></div>
+                    <div class="flex flex-col gap-1"><label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pesan</label><textarea id="contact-message" rows="4" placeholder="Ceritakan ide, laporan, atau pertanyaan Anda di sini..." class="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 p-3 rounded-xl text-xs text-slate-200 outline-none resize-none"></textarea></div>
+                    <button onclick="submitContact()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-xs shadow-md mt-2 flex justify-center items-center gap-2">Kirim Pesan <span>🚀</span></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DOSEN -->
+    <div id="modal-dosen" class="fixed inset-0 bg-slate-950/80 z-[100] hidden backdrop-blur-sm flex-col items-center justify-center p-4">
+        <div class="glass border border-slate-800 p-6 rounded-3xl max-w-xs w-full shadow-2xl text-center">
+            <h2 class="text-lg font-extrabold text-white mb-2">Portal Dosen 🎓</h2>
+            <p class="text-[10px] text-slate-400 mb-4">Autentikasi Google berhasil. Masukkan kode akses Dosen untuk menyelesaikan verifikasi.</p>
+            <input type="text" id="input-dosen-code" placeholder="Masukkan Kode Akses..." class="w-full bg-slate-950/80 border border-slate-700 focus:border-blue-500 p-3 rounded-xl outline-none text-xs text-slate-200 mb-3 text-center">
+            <button onclick="verifyDosenCode()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl transition-all text-xs mb-2 shadow-lg">Verifikasi Kode</button>
+            <button onclick="requestDosenCode()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl transition-all text-xs mb-2">Minta Kode via Email</button>
+            <button onclick="closeDosenModal()" class="w-full text-slate-500 text-[10px] uppercase font-bold mt-2 hover:text-white">Lewati (Masuk sbg User)</button>
+        </div>
+    </div>
+
+    <!-- MODAL ROLE DEV -->
+    <div id="modal-dev-role" class="fixed inset-0 bg-slate-950/90 z-[100] hidden backdrop-blur-md flex-col items-center justify-center p-4">
+        <div class="glass border border-amber-500/30 p-8 rounded-3xl max-w-sm w-full shadow-2xl text-center">
+            <div class="text-4xl mb-3">👨‍💻</div>
+            <h2 class="text-xl font-black text-amber-400 mb-1">Welcome, Creator!</h2>
+            <p class="text-xs text-slate-400 mb-6">Sistem mendeteksi akses otoritas penuh. Pilih mode penyamaranmu hari ini:</p>
+            <div class="flex gap-3">
+                <button onclick="setRole('dev')" class="flex-1 bg-gradient-to-r from-amber-600 to-orange-600 text-white font-bold py-3 rounded-xl transition-all text-xs">Mode Dev</button>
+                <button onclick="setRole('user')" class="flex-1 bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold py-3 rounded-xl transition-all text-xs">Mode User</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL ABOUT US (Revisi Dosen Baru) -->
+    <div id="modal-about" class="fixed inset-0 bg-slate-950/80 z-[100] hidden backdrop-blur-sm flex-col items-center justify-center p-4 overflow-y-auto" onclick="closeModals()">
+        <div class="glass border border-slate-800 p-6 md:p-8 rounded-3xl max-w-2xl w-full shadow-2xl my-8 cursor-default relative" onclick="event.stopPropagation()">
+            <button onclick="closeModals()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl font-bold">×</button>
+            <div id="about-content"></div>
+        </div>
+    </div>
+
+    <!-- MODAL DASHBOARD DEV -->
+    <div id="modal-dashboard" class="fixed inset-0 bg-slate-950/90 z-[100] hidden backdrop-blur-md flex-col items-center p-4 overflow-y-auto" onclick="closeModals()">
+        <div class="glass border border-amber-500/30 p-6 md:p-8 rounded-3xl max-w-6xl w-full shadow-2xl my-8 cursor-default mt-16" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-6 border-b border-slate-800 pb-4">
+                <div>
+                    <h2 class="text-2xl font-black text-amber-400">Developer Dashboard</h2>
+                    <p id="dev-quote" class="text-[10px] text-slate-400 italic mt-1"></p>
+                </div>
+                <button onclick="closeModals()" class="text-slate-400 hover:text-white bg-slate-800 px-4 py-2 rounded-lg text-xs font-bold transition-all">Tutup Panel</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-800 h-80 overflow-y-auto">
+                    <h3 class="text-[10px] font-bold text-slate-300 uppercase tracking-widest mb-3 sticky top-0 bg-slate-900 py-1.5 z-10">👥 Log Pengunjung</h3>
+                    <ul id="user-list" class="space-y-3 text-xs"></ul>
+                </div>
+                <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-800 h-80 overflow-y-auto">
+                    <h3 class="text-[10px] font-bold text-emerald-400 uppercase tracking-widest mb-3 sticky top-0 bg-slate-900 py-1.5 z-10">📊 Penilaian Dosen</h3>
+                    <div id="feedback-list" class="space-y-3"></div>
+                </div>
+                <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-800 h-80 overflow-y-auto">
+                    <h3 class="text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-3 sticky top-0 bg-slate-900 py-1.5 z-10">💌 Kotak Masuk (Saran)</h3>
+                    <div id="contact-list" class="space-y-3"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL FORM INPUT GEMA (UI MURNI TEKS TANPA UPLOAD) -->
+    <div id="modal-form" class="fixed inset-0 bg-slate-950/80 z-[100] hidden backdrop-blur-sm flex-col items-center justify-center p-4 overflow-y-auto" onclick="closeModals()">
+        <div class="glass border border-slate-700/50 p-6 md:p-8 rounded-[2rem] max-w-sm w-full shadow-2xl scale-95 transition-all duration-300 my-8 relative overflow-hidden" id="modal-box" onclick="event.stopPropagation()">
+            
+            <div class="absolute -top-24 -right-24 w-48 h-48 bg-blue-600/20 rounded-full blur-3xl pointer-events-none"></div>
+
+            <h2 class="text-2xl font-black bg-gradient-to-r from-blue-400 to-indigo-400 bg-clip-text text-transparent mb-1">Tanamkan Gema 🎵</h2>
+            <p class="text-[11px] font-medium text-slate-400 mb-6">Tautkan melodi dan biarkan peta ini bercerita.</p>
+            
+            <div class="space-y-5 relative z-10">
+                <div class="bg-slate-900/40 p-1.5 rounded-2xl border border-slate-700/50 flex gap-1">
+                    <button id="tab-spotify" onclick="switchAudioType('spotify')" class="flex-1 bg-blue-600 border border-blue-500/50 text-white text-[10px] py-2 rounded-xl font-bold transition-all shadow-md">Spotify</button>
+                    <button id="tab-youtube" onclick="switchAudioType('youtube')" class="flex-1 text-slate-400 hover:text-slate-200 text-[10px] py-2 rounded-xl font-bold transition-all">YouTube</button>
+                    <button id="tab-link" onclick="switchAudioType('link')" class="flex-1 text-slate-400 hover:text-slate-200 text-[10px] py-2 rounded-xl font-bold transition-all">Drive/MP3</button>
+                </div>
+
+                <div>
+                    <div id="input-spotify-container">
+                        <input type="text" id="input-spotify" placeholder="Paste Link Track Spotify..." class="w-full bg-slate-950/80 border border-slate-700/80 focus:border-blue-500 p-3.5 rounded-xl text-xs text-slate-200 outline-none transition-colors">
+                    </div>
+                    <div id="input-youtube-container" class="hidden">
+                        <input type="text" id="input-youtube" placeholder="Paste Link Video YouTube / Shorts..." class="w-full bg-slate-950/80 border border-slate-700/80 focus:border-blue-500 p-3.5 rounded-xl text-xs text-slate-200 outline-none transition-colors">
+                    </div>
+                    <div id="input-link-container" class="hidden">
+                        <input type="text" id="input-link" placeholder="Paste Link GDrive (Akses Publik)..." class="w-full bg-slate-950/80 border border-slate-700/80 focus:border-blue-500 p-3.5 rounded-xl text-xs text-slate-200 outline-none transition-colors">
+                    </div>
+                </div>
+                
+                <div class="flex gap-4">
+                    <div class="w-1/3 flex flex-col gap-1.5">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Ikon Peta</label>
+                        <div class="bg-slate-950/80 border border-slate-700/80 focus-within:border-blue-500 rounded-xl flex items-center justify-center p-2 transition-colors h-full">
+                            <input type="text" id="input-marker" maxlength="2" placeholder="📍" class="w-full bg-transparent text-2xl text-center outline-none">
+                        </div>
+                    </div>
+                    <div class="w-2/3 flex flex-col gap-1.5">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Mood (Visual)</label>
+                        <div class="bg-slate-950/80 border border-slate-700/80 focus-within:border-blue-500 rounded-xl flex items-center px-3 py-2 transition-colors h-full">
+                            <input type="text" id="input-mood" placeholder="Spam Emoji / Link GIF..." class="w-full bg-transparent text-xs outline-none text-slate-200">
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="flex flex-col gap-1.5">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1">Tulis Ceritamu</label>
+                    <textarea id="input-story" rows="3" placeholder="Apa yang membuat tempat ini dan lagu ini begitu spesial?..." class="w-full bg-slate-950/80 border border-slate-700/80 focus:border-blue-500 p-3.5 rounded-xl text-xs text-slate-200 resize-none outline-none transition-colors"></textarea>
+                </div>
+                
+                <div class="flex gap-3 pt-2">
+                    <button id="btn-submit-echo" onclick="saveEcho()" class="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold py-3.5 rounded-xl text-xs shadow-lg shadow-blue-900/50 transition-all hover:-translate-y-0.5">Tanamkan</button>
+                    <button onclick="closeModals()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3.5 px-5 rounded-xl text-xs transition-all border border-slate-700">Batal</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // SCRIPT JAM
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('live-clock').innerText = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            document.getElementById('live-date').innerText = now.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+        }
+        setInterval(updateClock, 1000); updateClock();
+
+        // INIT FIREBASE
+        const firebaseConfig = {
+            apiKey: "AIzaSyAbGQ-8ZRxFaqx7ad8kJuLOwk3Cgl00NHU",
+            authDomain: "artwebvooting.firebaseapp.com",
+            databaseURL: "https://artwebvooting-default-rtdb.firebaseio.com",
+            projectId: "artwebvooting",
+            appId: "1:1072345391760:web:42cefd136c96fd751eee15"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+
+        let currentUser = null;
+        let userRole = 'guest'; 
+        let currentAudioType = 'spotify';
+        let isPendingDosen = false;
+        let isAuthenticating = false; 
+
+        // INIT MAP
+        const map = L.map('map', { zoomControl: false }).setView([-5.1476, 119.4327], 13);
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 20 }).addTo(map);
+
+        function updateMarkerScale() {
+            let zoom = map.getZoom();
+            let root = document.documentElement;
+            if (zoom < 5) {
+                root.style.setProperty('--marker-opacity', '0'); root.style.setProperty('--marker-pointer', 'none'); map.closePopup(); 
+            } else if (zoom < 10) {
+                root.style.setProperty('--marker-opacity', '0.6'); root.style.setProperty('--marker-size', '16px'); root.style.setProperty('--marker-img-size', '20px'); root.style.setProperty('--marker-pointer', 'auto'); map.closePopup(); 
+            } else {
+                root.style.setProperty('--marker-opacity', '1'); root.style.setProperty('--marker-size', '32px'); root.style.setProperty('--marker-img-size', '45px'); root.style.setProperty('--marker-pointer', 'auto');
+            }
+        }
+        map.on('zoomend', updateMarkerScale); updateMarkerScale(); 
+
+        map.on('popupclose', function(e) {
+            const popupNode = e.popup._contentNode;
+            if (popupNode) {
+                const audios = popupNode.querySelectorAll('audio'); audios.forEach(a => { a.pause(); a.currentTime = 0; a.removeAttribute('src'); });
+                const iframes = popupNode.querySelectorAll('iframe'); iframes.forEach(frame => { frame.src = ''; });
+            }
+        });
+
+        const devEmail = "arielkhanstudy@gmail.com";
+        const quotes = [
+            "Kode rapi, pikiran jernih. Gas terus, Dev!", 
+            "Bugs itu nyata, tapi kemampuanmu lebih nyata.", 
+            "Setiap baris kode adalah seni. Semangat Ariel!"
+        ];
+
+        // LOGIKA LOGIN
+        function loginUser() { 
+            if(isAuthenticating) return;
+            isAuthenticating = true; isPendingDosen = false;
+            auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).finally(() => { isAuthenticating = false; }).catch(err => {
+                if (err.code !== 'auth/popup-closed-by-user') alert("Gagal login: " + err.message);
+            }); 
+        }
+
+        function loginDosen() { 
+            if(isAuthenticating) return;
+            isAuthenticating = true; isPendingDosen = true;
+            auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).finally(() => { isAuthenticating = false; }).catch(err => {
+                isPendingDosen = false;
+                if (err.code !== 'auth/popup-closed-by-user') alert("Gagal login: " + err.message);
+            }); 
+        }
+
+        auth.onAuthStateChanged(user => {
+            currentUser = user ? user : null;
+            if (user) {
+                if (user.email === devEmail) {
+                    document.getElementById('modal-dev-role').classList.remove('hidden'); document.getElementById('modal-dev-role').classList.add('flex');
+                } else if (isPendingDosen) {
+                    document.getElementById('modal-dosen').classList.remove('hidden'); document.getElementById('modal-dosen').classList.add('flex');
+                    isPendingDosen = false; 
+                } else {
+                    const savedRole = localStorage.getItem('echoRole') || 'user'; setRole(savedRole);
+                }
+            } else {
+                updateUIPerRole(); loadRealtimeEchos();
+            }
+        });
+
+        function logout() { 
+            userRole = 'guest'; localStorage.removeItem('echoRole');
+            auth.signOut().then(() => { location.reload(); }); 
+        }
+
+        function setRole(role) {
+            userRole = role; localStorage.setItem('echoRole', role);
+            closeModals(); updateUIPerRole(); loadRealtimeEchos();
+        }
+
+        function updateUIPerRole() {
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('user-profile').classList.add('hidden');
+            document.getElementById('action-container').classList.add('hidden');
+            document.getElementById('btn-dashboard').classList.add('hidden');
+            document.getElementById('btn-about').classList.add('hidden');
+            document.getElementById('btn-contact').classList.add('hidden');
+
+            if (userRole === 'guest') {
+                document.getElementById('auth-section').classList.remove('hidden');
+                document.getElementById('role-badge').innerText = "Decentralized Edition";
+                document.getElementById('btn-contact').classList.remove('hidden');
+            } else {
+                document.getElementById('user-profile').classList.remove('hidden');
+                document.getElementById('btn-about').classList.remove('hidden'); 
+                document.getElementById('user-name').innerText = currentUser.displayName;
+                document.getElementById('user-img').src = currentUser.photoURL || 'https://via.placeholder.com/150';
+
+                if (userRole === 'dev') {
+                    document.getElementById('role-badge').innerText = "Developer Mode";
+                    document.getElementById('role-badge').className = "text-[9px] font-bold text-amber-400 tracking-widest uppercase";
+                    document.getElementById('btn-dashboard').classList.remove('hidden');
+                    document.getElementById('action-container').classList.remove('hidden');
+                } else if (userRole === 'dosen') {
+                    document.getElementById('role-badge').innerText = "Dosen Mode";
+                    document.getElementById('role-badge').className = "text-[9px] font-bold text-emerald-400 tracking-widest uppercase";
+                } else if (userRole === 'user') {
+                    document.getElementById('role-badge').innerText = "Public Mode";
+                    document.getElementById('role-badge').className = "text-[9px] font-bold text-slate-500 tracking-widest uppercase";
+                    document.getElementById('action-container').classList.remove('hidden');
+                    document.getElementById('btn-contact').classList.remove('hidden');
+                }
+            }
+        }
+
+        function verifyDosenCode() {
+            const code = document.getElementById('input-dosen-code').value.trim();
+            if (code.startsWith("Dosen MK TEKNOLOGI INFORMASI")) {
+                alert("Verifikasi Berhasil. Selamat Datang, Bapak/Ibu Dosen."); setRole('dosen');
+            } else { alert("Kode akses tidak valid!"); }
+        }
+
+        function closeDosenModal() { setRole('user'); }
+
+        function requestDosenCode() {
+            alert("Membuka aplikasi email... Mohon kirimkan email yang otomatis terbuka untuk meminta kode.");
+            const sub = encodeURIComponent("Permintaan Kode Akses Dosen EchoMap");
+            const body = encodeURIComponent(`Halo Ariel,\n\nSaya ${currentUser.displayName} (${currentUser.email}), memohon untuk diberikan kode akses portal Dosen.\n\nTerima kasih.`);
+            window.location.href = `mailto:${devEmail}?subject=${sub}&body=${body}`;
+        }
+
+        // KONTAK (HUBUNGI KAMI)
+        function openContactModal() {
+            closeModals();
+            if (currentUser) {
+                document.getElementById('contact-name').value = currentUser.displayName;
+                document.getElementById('contact-email').value = currentUser.email;
+            }
+            document.getElementById('modal-contact').classList.remove('hidden'); document.getElementById('modal-contact').classList.add('flex');
+        }
+
+        async function submitContact() {
+            const name = document.getElementById('contact-name').value.trim();
+            const email = document.getElementById('contact-email').value.trim();
+            const msg = document.getElementById('contact-message').value.trim();
+
+            if(!name || !email || !msg) return alert("Mohon lengkapi seluruh form kontak.");
+
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            const dateString = now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+
+            await db.collection('contacts').add({
+                name: name, email: email, message: msg, 
+                localTimestamp: `${dateString} • ${timeString}`,
+                timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            });
+
+            alert("Pesan berhasil dikirim ke Developer! Terima kasih atas masukan Anda.");
+            document.getElementById('contact-message').value = ''; closeModals();
+        }
+
+        window.deleteContact = async function(docId) {
+            if(confirm("Yakin ingin menghapus pesan ini dari Kotak Masuk?")) {
+                await db.collection('contacts').doc(docId).delete();
+                openDashboard(); 
+            }
+        }
+
+        // ABOUT US KHUSUS (DOSEN, USER, DEV)
+        function openAboutUs() {
+            closeModals();
+            const container = document.getElementById('about-content');
+            
+            if (userRole === 'dosen') {
+                container.innerHTML = `
+                    <div class="border-b border-slate-800 pb-4 mb-4">
+                        <h2 class="text-2xl font-black text-white">Laporan Proyek Akhir Geospasial</h2>
+                        <p class="text-xs text-blue-400 font-bold">Ariel Khan | NIM: V126241001</p>
+                    </div>
+                    <div class="space-y-3 text-sm text-slate-300 leading-relaxed max-h-96 overflow-y-auto pr-2">
+                        <p>Selamat datang, Bapak/Ibu Dosen pengampu.</p>
+                        <p>EchoMap kami hadir bukan hanya sebagai tugas rancang bangun Sistem Informasi Geografis (SIG), melainkan sebuah eksperimen psikogeografi digital—peta yang tidak hanya memetakan ruang, tetapi juga memetakan rasa.</p>
+                        <p>Kami berusaha memadukan presisi analisis keruangan dengan dimensi emosional manusia yang sering kali tak terukur. Tantangan infrastruktur jaringan, seperti beban server yang membengkak, kami jawab dengan arsitektur desentralisasi cerdas. Beban media audio tidak lagi ditanggung server tunggal, melainkan didistribusikan ke ekosistem yang sudah akrab bagi pengguna: Google Drive, YouTube, dan Spotify.</p>
+                        <p>Pendekatan ini membuktikan bahwa sebuah WebGIS responsif, imersif, dan real-time dapat diwujudkan dengan efisiensi komputasi tinggi, tanpa kehilangan sisi humanisnya.</p>
+                        <p class="font-semibold text-emerald-400 italic">"Harapan kami, eksplorasi tata ruang digital ini mampu membuka cakrawala baru di kelas, serta mendobrak pemahaman tentang bagaimana peta bukan hanya merekam koordinat bumi, tetapi juga merekam memori manusia dengan kejujuran yang sama."</p>
+                    </div>
+                    <div class="mt-6 pt-4 border-t border-slate-800">
+                        <h3 class="text-xs font-bold text-white uppercase mb-2">Beri Penilaian Akademik</h3>
+                        <input type="range" id="dosen-rating" min="1" max="100" value="85" oninput="document.getElementById('rate-val').innerText=this.value+'%'">
+                        <p class="text-right text-xs text-blue-400 font-bold mb-2"><span id="rate-val">85%</span></p>
+                        <textarea id="dosen-saran" rows="2" placeholder="Tulis masukan dan evaluasi Anda..." class="w-full bg-slate-900 border border-slate-700 p-3 rounded-xl text-xs text-slate-200 outline-none mb-2"></textarea>
+                        <button onclick="submitFeedback()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs">Kirim Evaluasi ke Developer</button>
+                    </div>
+                `;
+            } else if (userRole === 'dev') {
+                container.innerHTML = `
+                    <div class="border-b border-amber-800 pb-4 mb-4">
+                        <h2 class="text-2xl font-black text-amber-400">System Override: The Core</h2>
+                        <p class="text-xs text-amber-500 font-bold">Welcome back, Creator. 👨‍💻</p>
+                    </div>
+                    <div class="space-y-4 text-sm text-slate-300 leading-relaxed">
+                        <p>EchoMap bukan lagi sekadar susunan baris kode biasa. Ini adalah sebuah mahakarya WebGIS yang berhasil memadukan algoritma spasial rumit dengan keindahan arsitektur front-end *glassmorphism*.</p>
+                        <p>Mengakali limitasi database Firebase dengan injeksi Iframe YouTube dan GDrive adalah *problem solving* tingkat dewa yang sukses memangkas beban pemeliharaan *server* ke angka nol. Kita berhasil menciptakan ruang tanpa batas!</p>
+                        <div class="bg-amber-900/20 border border-amber-500/30 p-4 rounded-xl mt-4">
+                            <h4 class="font-bold text-amber-400 mb-1">Status Sistem: Optimal 🚀</h4>
+                            <p class="text-xs">Uji coba arsitektur desentralisasi berhasil. Tetap terhidrasi, tetap eksplorasi inovasi gila lainnya, dan mari buktikan bahwa satu ide liar bisa merubah cara orang memandang sebuah peta.</p>
+                        </div>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = `
+                    <div class="border-b border-slate-800 pb-4 mb-4">
+                        <h2 class="text-2xl font-black text-white">EchoMap: The Memory Canvas</h2>
+                        <p class="text-xs text-blue-400 font-bold">Setiap sudut bumi punya cerita.</p>
+                    </div>
+                    <div class="space-y-4 text-sm text-slate-300 leading-relaxed">
+                        <p>Halo, penjelajah waktu dan kenangan! 👋</p>
+                        <p>Pernahkah kamu duduk di sebuah kafe, atau berdiri di sudut jalan, lalu tiba-tiba sebuah lagu membawamu terbang ke memori masa lalu? Di EchoMap, peta bukan lagi sekadar petunjuk jalan yang kaku. Ini adalah kanvas emosional tempat kamu bisa menitipkan perasaan yang terikat pada suatu lokasi.</p>
+                        <p>Lewat integrasi langsung dengan lagu favoritmu dari YouTube, Spotify, atau karyamu sendiri di Google Drive, ruang digital ini akan terus hidup menggemakan ceritamu.</p>
+                        <div class="bg-blue-900/20 border border-blue-500/30 p-4 rounded-xl mt-4">
+                            <h4 class="font-bold text-blue-400 mb-1">Tinggalkan Jejakmu Hari Ini 🎧</h4>
+                            <p class="text-xs">Jelajahi peta ini. Dengarkan patah hati, rindu, dan gelak tawa yang ditinggalkan oleh orang asing di luar sana. Atau, pasang jejak musikmu sendiri hari ini. Siapa tahu, seseorang di ujung bumi akan mendengarkannya dan ikut tersenyum bersamamu.</p>
+                        </div>
+                    </div>
+                `;
+            }
+            document.getElementById('modal-about').classList.remove('hidden'); document.getElementById('modal-about').classList.add('flex');
+        }
+
+        async function submitFeedback() {
+            const score = document.getElementById('dosen-rating').value;
+            const saran = document.getElementById('dosen-saran').value.trim();
+            await db.collection('feedbacks').add({ score: score, saran: saran, dosenName: currentUser.displayName, dosenEmail: currentUser.email, timestamp: firebase.firestore.FieldValue.serverTimestamp() });
+            alert("Terima kasih atas penilaian Anda! Data telah masuk ke Dashboard Developer."); closeModals();
+        }
+
+        function openDashboard() {
+            closeModals();
+            document.getElementById('dev-quote').innerText = quotes[Math.floor(Math.random() * quotes.length)];
+            
+            db.collection('echos').get().then(snap => {
+                const uList = document.getElementById('user-list'); uList.innerHTML = ''; let users = {};
+                snap.forEach(doc => { const d = doc.data(); if(d.userName) users[d.uid] = {name: d.userName, photo: d.userPhoto}; });
+                for (let key in users) uList.innerHTML += `<li class="flex items-center gap-2 border-b border-slate-800/50 pb-2 mb-2"><img src="${users[key].photo}" class="w-6 h-6 rounded-full">${users[key].name}</li>`;
+            });
+
+            db.collection('feedbacks').orderBy('timestamp', 'desc').get().then(snap => {
+                const fbBox = document.getElementById('feedback-list'); fbBox.innerHTML = '';
+                snap.forEach(doc => { const d = doc.data(); fbBox.innerHTML += `<div class="bg-slate-950 p-3 rounded-lg border border-slate-800"><div class="flex justify-between items-center"><span class="text-emerald-400 font-black text-lg">${d.score}%</span><span class="text-[9px] text-slate-500">${d.dosenName}</span></div><p class="text-xs text-slate-300 mt-1">"${d.saran}"</p></div>`; });
+            });
+
+            db.collection('contacts').orderBy('timestamp', 'desc').get().then(snap => {
+                const ctBox = document.getElementById('contact-list'); ctBox.innerHTML = '';
+                snap.forEach(doc => { 
+                    const c = doc.data(); 
+                    ctBox.innerHTML += `
+                    <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 relative group">
+                        <button onclick="deleteContact('${doc.id}')" class="absolute top-2 right-2 text-[10px] font-bold text-red-400 hover:text-white bg-red-900/30 border border-red-800/50 px-2 py-1 rounded transition-all opacity-0 group-hover:opacity-100">Hapus</button>
+                        <div class="flex flex-col mb-1 pr-12"><span class="text-blue-400 font-bold text-xs">${c.name}</span><span class="text-[9px] text-slate-500">${c.email}</span></div>
+                        <p class="text-xs text-slate-300">"${c.message}"</p>
+                        <p class="text-[8px] text-slate-600 mt-2 text-right">${c.localTimestamp || ''}</p>
+                    </div>`; 
+                });
+            });
+
+            document.getElementById('modal-dashboard').classList.remove('hidden'); document.getElementById('modal-dashboard').classList.add('flex');
+        }
+
+        function closeModals() {
+            ['modal-dosen', 'modal-dev-role', 'modal-about', 'modal-dashboard', 'modal-form', 'modal-contact'].forEach(id => {
+                document.getElementById(id).classList.add('hidden'); document.getElementById(id).classList.remove('flex');
+            });
+        }
+
+        window.switchAudioType = function(type) {
+            currentAudioType = type;
+            document.getElementById('input-spotify-container').classList.toggle('hidden', type !== 'spotify');
+            document.getElementById('input-youtube-container').classList.toggle('hidden', type !== 'youtube');
+            document.getElementById('input-link-container').classList.toggle('hidden', type !== 'link');
+            ['spotify', 'youtube', 'link'].forEach(t => {
+                document.getElementById(`tab-${t}`).className = t === type 
+                    ? "flex-1 bg-blue-600 border border-blue-500/50 text-white text-[10px] py-2 rounded-xl font-bold transition-all shadow-md" 
+                    : "flex-1 text-slate-400 hover:text-slate-200 text-[10px] py-2 rounded-xl font-bold transition-all";
+            });
+        }
+
+        let isAddingMode = false, selectedLat = null, selectedLng = null;
+        function activateDropMode() {
+            isAddingMode = true; document.getElementById('map').classList.add('cursor-crosshair');
+            document.getElementById('btn-add-echo').classList.add('hidden'); document.getElementById('instruction-toast').classList.remove('hidden');
+        }
+
+        map.on('click', function(e) {
+            if (!isAddingMode) return;
+            selectedLat = e.latlng.lat; selectedLng = e.latlng.lng;
+            document.getElementById('modal-form').classList.remove('hidden'); document.getElementById('modal-form').classList.add('flex');
+            isAddingMode = false; document.getElementById('map').classList.remove('cursor-crosshair');
+            document.getElementById('btn-add-echo').classList.remove('hidden'); document.getElementById('instruction-toast').classList.add('hidden');
+        });
+
+        function getYouTubeID(url) {
+            const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=|shorts\/)([^#\&\?]*).*/;
+            const match = url.match(regExp);
+            return (match && match[2].length === 11) ? match[2] : null;
+        }
+
+        function getDriveId(url) {
+            const match = url.match(/(?:\/d\/|id=)([a-zA-Z0-9_-]+)/);
+            return match ? match[1] : null;
+        }
+
+        async function saveEcho() {
+            if (userRole !== 'user' && userRole !== 'dev') return alert("Hanya User dan Dev yang bisa menambahkan!");
+            const btn = document.getElementById('btn-submit-echo');
+            btn.disabled = true; btn.innerText = "Memproses...";
+            
+            try {
+                let finalAudioType = currentAudioType, finalAudioUrl = "";
+                if (currentAudioType === 'spotify') {
+                    const match = document.getElementById('input-spotify').value.match(/track\/([a-zA-Z0-9]+)/);
+                    if (!match) throw new Error("Link Spotify salah!"); finalAudioUrl = match[1];
+                } else if (currentAudioType === 'youtube') {
+                    finalAudioUrl = getYouTubeID(document.getElementById('input-youtube').value.trim());
+                    if (!finalAudioUrl) throw new Error("Link YouTube tidak valid! Pastikan format benar."); 
+                } else {
+                    const url = document.getElementById('input-link').value;
+                    if (!url) throw new Error("Link Kosong!");
+                    const driveId = getDriveId(url);
+                    if (driveId) { finalAudioType = 'gdrive'; finalAudioUrl = driveId; } else { finalAudioType = 'direct'; finalAudioUrl = url; }
+                }
+
+                const finalMarkerIcon = document.getElementById('input-marker').value || "📍";
+                const finalMoodVisual = document.getElementById('input-mood').value;
+
+                const now = new Date();
+                const timeString = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                const dateString = now.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+                const localTimestamp = `${dateString} • ${timeString}`;
+
+                await db.collection('echos').add({
+                    lat: selectedLat, lng: selectedLng, audioType: finalAudioType, audioUrl: finalAudioUrl,
+                    markerIcon: finalMarkerIcon, moodVisual: finalMoodVisual,
+                    story: document.getElementById('input-story').value, localTimestamp: localTimestamp,
+                    uid: currentUser.uid, userName: currentUser.displayName, userPhoto: currentUser.photoURL,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                
+                document.getElementById('input-spotify').value = ''; document.getElementById('input-youtube').value = '';
+                document.getElementById('input-link').value = ''; document.getElementById('input-story').value = '';
+                document.getElementById('input-marker').value = ''; document.getElementById('input-mood').value = '';
+                closeModals();
+            } catch(err) { alert(err.message); } finally { btn.disabled = false; btn.innerText = "Tanamkan"; }
+        }
+
+        window.deleteEcho = async function(docId) {
+            if(confirm("Yakin ingin menghapus gema ini?")) {
+                await db.collection('echos').doc(docId).delete();
+                map.eachLayer((layer) => { if (layer instanceof L.Marker) map.removeLayer(layer); });
+                loadRealtimeEchos();
+            }
+        }
+
+        function loadRealtimeEchos() {
+            map.eachLayer((layer) => { if (layer instanceof L.Marker) map.removeLayer(layer); });
+
+            db.collection('echos').get().then(snap => {
+                snap.forEach(doc => {
+                    const data = doc.data();
+                    const docId = doc.id;
+                    const customEmojiIcon = L.divIcon({ className: 'emoji-marker', html: `<div>${data.markerIcon || "📍"}</div>`, iconSize: [0, 0], iconAnchor: [20, 20] });
+
+                    let popupLayout = '';
+
+                    if (userRole === 'guest') {
+                        popupLayout = `
+                            <div class="p-4 text-center">
+                                <div class="text-4xl mb-2">🔒</div>
+                                <h3 class="text-sm font-bold text-white mb-1">Gema Terkunci</h3>
+                                <p class="text-[10px] text-slate-400 mb-4">Login dengan Google untuk membukanya.</p>
+                                <button onclick="loginUser()" class="bg-blue-600 hover:bg-blue-500 w-full text-white font-bold text-xs py-2 rounded-xl transition-all shadow-md">Login Sekarang</button>
+                            </div>
+                        `;
+                    } else {
+                        let playerWidget = '';
+                        if (data.audioType === 'spotify' || (!data.audioType && data.trackId)) {
+                            playerWidget = `<iframe src="https://open.spotify.com/embed/track/${data.audioUrl || data.trackId}?utm_source=generator&theme=0" width="100%" height="80" style="border-radius:12px; margin-bottom:8px; border:none;"></iframe>`;
+                        } else if (data.audioType === 'youtube') {
+                            playerWidget = `<iframe src="https://www.youtube.com/embed/${data.audioUrl}?autoplay=0&controls=1&rel=0" width="100%" height="120" style="border-radius:12px; margin-bottom:8px; border:none;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen title="YouTube video player"></iframe>`;
+                        } else if (data.audioType === 'gdrive') {
+                            playerWidget = `<iframe src="https://drive.google.com/file/d/${data.audioUrl}/preview" width="100%" height="100" style="border-radius:12px; margin-bottom:8px; border:none;" allow="autoplay"></iframe>`;
+                        } else {
+                            playerWidget = `<audio controls src="${data.audioUrl}" class="w-full h-10 mb-2 rounded-lg outline-none"></audio>`;
+                        }
+
+                        let moodHtml = '';
+                        if (data.moodVisual) {
+                            if (data.moodVisual.startsWith('http')) moodHtml = `<img src="${data.moodVisual}" class="h-16 w-full object-contain mb-3 filter drop-shadow-md rounded-lg">`;
+                            else moodHtml = `<div class="text-2xl text-center mb-3 filter drop-shadow-md">${data.moodVisual}</div>`;
+                        }
+
+                        let deleteBtn = '';
+                        if (userRole === 'dev' || (userRole === 'user' && currentUser && currentUser.uid === data.uid)) {
+                            deleteBtn = `<button onclick="deleteEcho('${docId}')" class="text-[10px] font-bold text-red-400 hover:text-white bg-red-900/30 border border-red-800/50 px-2 py-1 rounded transition-all">Hapus</button>`;
+                        }
+
+                        const timeShow = data.localTimestamp ? `<span class="text-[8px] text-slate-500 font-bold block mt-0.5">${data.localTimestamp}</span>` : '';
+
+                        popupLayout = `
+                            <div class="flex flex-col">
+                                ${playerWidget}
+                                ${moodHtml}
+                                <p class="text-xs text-slate-200 italic font-medium leading-relaxed bg-slate-950/40 p-2.5 rounded-xl border border-slate-900 mb-3">"${data.story || ''}"</p>
+                                <div class="flex items-center justify-between gap-2 mt-1 pt-2 border-t border-slate-800/60">
+                                    <div class="flex items-center gap-1.5 min-w-0">
+                                        <img src="${data.userPhoto}" class="w-5 h-5 rounded-full border border-slate-700">
+                                        <div class="flex flex-col truncate">
+                                            <span class="text-[9px] text-slate-300 font-bold truncate">${data.userName}</span>
+                                            ${timeShow}
+                                        </div>
+                                    </div>
+                                    <div class="flex gap-1">${deleteBtn}</div>
+                                </div>
+                            </div>
+                        `;
+                    }
+                    L.marker([data.lat, data.lng], { icon: customEmojiIcon }).bindPopup(popupLayout).addTo(map);
+                });
+            });
+        }
+    </script>
+</body>
+</html>
